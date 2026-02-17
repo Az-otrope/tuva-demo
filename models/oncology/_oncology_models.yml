@@ -1,0 +1,123 @@
+version: 2
+
+models:
+  # ── Staging ──
+  - name: oncology__stg_conditions
+    description: ICD-10-CM conditions from core.condition with dot-stripped codes.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: ephemeral
+
+  - name: oncology__stg_medical_claims
+    description: Medical claims with costs and a derived care_setting from place_of_service_code.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: ephemeral
+
+  - name: oncology__stg_pharmacy_claims
+    description: Pharmacy claims with cost fields.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: ephemeral
+
+  - name: oncology__stg_patients
+    description: Patient demographics derived from the most recent eligibility record.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: ephemeral
+
+  # ── Intermediate ──
+  - name: oncology__int_cancer_type_mapping
+    description: >
+      Maps ICD-10-CM 3-character code prefixes to cancer type groups.
+      Covers C00-C96, C7A, C7B (malignant neoplasms) and D00-D09 (in-situ).
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table
+    columns:
+      - name: code_prefix
+        description: 3-character ICD-10-CM prefix (e.g. C34, C50).
+        tests:
+          - unique
+          - not_null
+
+  - name: oncology__int_cancer_cohort
+    description: >
+      One row per patient per cancer type group. Identifies all patients
+      with at least one cancer diagnosis via ICD-10-CM prefix matching.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table
+    columns:
+      - name: person_id
+        tests: [not_null]
+      - name: cancer_type_group
+        tests: [not_null]
+
+  - name: oncology__int_patient_cost_by_service
+    description: >
+      Total medical and pharmacy costs for cancer patients broken out
+      by care_setting. Grain: one row per person per care_setting.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table
+
+  - name: oncology__int_patient_total_cost
+    description: >
+      Pivoted cost columns per patient with spend bucket assignment.
+      Grain: one row per person_id.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table
+    columns:
+      - name: person_id
+        tests: [not_null, unique]
+
+  # ── Marts ──
+  - name: oncology__patient_summary
+    description: >
+      Primary patient-level fact table. One row per cancer patient with
+      demographics, cancer types, cost breakdown, and spend bucket.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table
+    columns:
+      - name: person_id
+        tests: [not_null, unique]
+      - name: primary_cancer_type
+        tests: [not_null]
+
+  - name: oncology__cancer_type_summary
+    description: >
+      Aggregate metrics by cancer type: patient count, average and total
+      cost, cost by care setting, and demographic breakdown.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table
+
+  - name: oncology__cost_by_care_setting
+    description: >
+      Cost breakdown at the intersection of cancer type and care setting.
+      Grain: one row per cancer_type_group per care_setting.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table
+
+  - name: oncology__spend_bucket_summary
+    description: >
+      Population distribution by spend bucket crossed with primary cancer type.
+    config:
+      schema: oncology
+      tags: [oncology]
+      materialized: table

@@ -4,6 +4,10 @@ config-version: 2
 
 profile: default
 
+# Required for Tuva demo: package refs to root project seeds/models
+flags:
+  require_ref_searches_node_package_before_root: true
+
 vars:
 
   claims_enabled: true
@@ -28,6 +32,18 @@ target-path: "target"
 clean-targets:
   - "target"
   - "dbt_packages"
+
+models:
+  the_tuva_project_demo:
+    oncology:
+      +schema: oncology
+      +tags: [oncology]
+      staging:
+        +materialized: ephemeral
+      intermediate:
+        +materialized: table
+      marts:
+        +materialized: table
 
 seeds:
   the_tuva_project_demo:
